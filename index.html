@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>JAROBY QR Analyzer</title>
+  <link rel="manifest" href="manifest.json">
+  <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --danger: #ef4444;
+      --warning: #f59e0b;
+      --success: #10b981;
+      --primary: #3b82f6;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      margin: 0;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+    }
+    .app-card {
+      width: 100%;
+      max-width: 480px;
+      background: var(--card);
+      border-radius: 16px;
+      padding: 16px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+    }
+    header { text-align: center; margin-bottom: 12px; }
+    h1 { font-size: 1.25rem; margin: 0; color: var(--text); }
+    p.subtitle { font-size: 0.75rem; color: var(--text-muted); margin: 3px 0 0 0; }
+    
+    .context-box {
+      margin-bottom: 12px;
+      background: #0f172a;
+      padding: 10px;
+      border-radius: 10px;
+      border: 1px solid #334155;
+    }
+    .context-box label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: #cbd5e1;
+      display: block;
+      margin-bottom: 5px;
+    }
+    .context-box input {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid #475569;
+      background: #1e293b;
+      color: #fff;
+      font-size: 0.85rem;
+    }
+    
+    #reader {
+      width: 100%;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid #334155;
+      background: #000;
+    }
+    .report-card {
+      display: none;
+      margin-top: 14px;
+      border-radius: 12px;
+      padding: 14px;
+      background: #0f172a;
+      border: 1px solid #334155;
+    }
+    .status-badge {
+      display: block;
+      text-align: center;
+      padding: 8px;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+    .status-ok { background: rgba(16, 185, 129, 0.15); color: var(--success); border: 1px solid var(--success); }
+    .status-warn { background: rgba(245, 158, 11, 0.15); color: var(--warning); border: 1px solid var(--warning); }
+    .status-danger { background: rgba(239, 68, 68, 0.15); color: var(--danger); border: 1px solid var(--danger); }
+    
+    .data-box {
+      font-family: monospace;
+      font-size: 0.75rem;
+      background: #1e293b;
+      padding: 8px;
+      border-radius: 6px;
+      word-break: break-all;
+      margin: 4px 0 10px 0;
+      border: 1px solid #334155;
+      color: #cbd5e1;
+    }
+    .ai-box {
+      font-size: 0.8rem;
+      line-height: 1.4;
+      background: #1e293b;
+      padding: 10px;
+      border-radius: 8px;
+      margin: 4px 0 12px 0;
+      border-left: 3px solid #38bdf8;
+      color: #e0f2fe;
+    }
+    ul.threat-list {
+      margin: 4px 0 10px 0;
+      padding-left: 18px;
+      font-size: 0.78rem;
+      color: #fca5a5;
+    }
+    .btn {
+      display: block;
+      width: 100%;
+      padding: 12px;
+      border-radius: 8px;
+      border: none;
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+      text-align: center;
+      text-decoration: none;
+      margin-top: 8px;
+    }
+    .btn-action { background: var(--success); color: #fff; }
+    .btn-scan { background: var(--primary); color: #fff; }
+  </style>
+</head>
+<body>
+
+<div class="app-card">
+  <header>
+    <h1>JAROBY QR Analyzer</h1>
+    <p class="subtitle">Heuristisk sikkerhetsanalyse & AI</p>
+  </header>
+
+  <div class="context-box">
+    <label for="contextInput">Hvem forventer du koden tilhører? (Valgfritt)</label>
+    <input type="text" id="contextInput" placeholder="F.eks. EasyPark, Posten, Vipps">
+  </div>
+
+  <div id="reader"></div>
+
+  <div id="reportCard" class="report-card">
+    <div id="badgeContainer"></div>
+    
+    <label style="font-size:0.75rem; color: var(--text-muted); font-weight: bold;">Dekodet innhold:</label>
+    <div id="decodedData" class="data-box"></div>
+
+    <div id="threatSection" style="display:none;">
+      <label style="font-size:0.75rem; color: #fca5a5; font-weight: bold;">Tekniske funn:</label>
+      <ul id="threatList" class="threat-list"></ul>
+    </div>
+
+    <label style="font-size:0.75rem; color: #38bdf8; font-weight: bold;">AI Svindelanalyse:</label>
+    <div id="aiReport" class="ai-box">Analyserer med AI-motor...</div>
+
+    <div id="actionArea"></div>
+    <button class="btn btn-scan" onclick="startScanner()">Skann ny kode</button>
+  </div>
+</div>
+
+<script>
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js');
+  }
+
+  let html5QrCode = null;
+  const shorteners = ['bit.ly', 'tinyurl.com', 't.co', 'cutt.ly', 'is.gd', 'rebrand.ly'];
+  const dangerousExts = ['.apk', '.exe', '.bat', '.scr', '.msi', '.sh'];
+
+  function analyze(data) {
+    let threats = [];
+    let severity = 'OK';
+    let isWebUrl = false;
+
+    if (data.startsWith('http://') || data.startsWith('https://')) {
+      isWebUrl = true;
+      try {
+        const url = new URL(data);
+
+        if (url.protocol === 'http:') {
+          threats.push("Ukryptert protokoll (HTTP). Data sendes ubeskyttet.");
+          severity = 'WARN';
+        }
+
+        if (/^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/.test(url.hostname)) {
+          threats.push("Peker til en ren numerisk IP-adresse (svært mistenkelig).");
+          severity = 'DANGER';
+        }
+
+        if (shorteners.includes(url.hostname.toLowerCase())) {
+          threats.push("URL-forkorter brukt (" + url.hostname + "). Egentlig mål er skjult.");
+          if (severity !== 'DANGER') severity = 'WARN';
+        }
+
+        for (let ext of dangerousExts) {
+          if (url.pathname.toLowerCase().endsWith(ext)) {
+            threats.push("Direktelenke til installasjons-/kjørbar fil (" + ext + ").");
+            severity = 'DANGER';
+            break;
+          }
+        }
+      } catch (e) {
+        threats.push("Ugyldig URL-format.");
+        severity = 'WARN';
+      }
+    } else if (data.startsWith('WIFI:')) {
+      threats.push("Ber enheten koble automatisk til et Wi-Fi-nettverk.");
+      severity = 'WARN';
+    } else if (data.startsWith('tel:') || data.startsWith('smsto:')) {
+      threats.push("Forsøker å utløse et anrop eller en SMS.");
+      severity = 'WARN';
+    }
+
+    renderReport(data, severity, threats, isWebUrl);
+    runAIAnalysis(data);
+  }
+
+  function renderReport(data, severity, threats, isWebUrl) {
+    const badgeContainer = document.getElementById('badgeContainer');
+    const threatSection = document.getElementById('threatSection');
+    const threatList = document.getElementById('threatList');
+    const actionArea = document.getElementById('actionArea');
+
+    threatList.innerHTML = '';
+    
+    if (severity === 'OK') {
+      badgeContainer.innerHTML = '<span class="status-badge status-ok">✓ TEKNISK STATUS: OK</span>';
+      threatSection.style.display = 'none';
+    } else if (severity === 'WARN') {
+      badgeContainer.innerHTML = '<span class="status-badge status-warn">⚠ VÆR OPPMERKSOM</span>';
+      threatSection.style.display = 'block';
+    } else {
+      badgeContainer.innerHTML = '<span class="status-badge status-danger">⛔ HØY RISIKO IDENTIFISERT</span>';
+      threatSection.style.display = 'block';
+    }
+
+    threats.forEach(t => {
+      let li = document.createElement('li');
+      li.textContent = t;
+      threatList.appendChild(li);
+    });
+
+    if (isWebUrl) {
+      actionArea.innerHTML = `<button class="btn btn-action" onclick="confirmOpen('${data}', '${severity}')">Gå videre til nettsiden</button>`;
+    } else {
+      actionArea.innerHTML = `<button class="btn btn-action" onclick="navigator.clipboard.writeText('${encodeURIComponent(data)}'); alert('Kopiert til utklippstavle!');">Kopier data</button>`;
+    }
+
+    document.getElementById('decodedData').textContent = data;
+    document.getElementById('reportCard').style.display = 'block';
+  }
+
+  function confirmOpen(url, severity) {
+    if (severity === 'DANGER') {
+      if (confirm("ADVARSEL: Denne koden er flagget med HØY RISIKO. Er du sikker på at du vil åpne den?")) {
+        window.open(url, '_blank');
+      }
+    } else {
+      window.open(url, '_blank');
+    }
+  }
+
+  async function runAIAnalysis(qrData) {
+    const aiBox = document.getElementById('aiReport');
+    const context = document.getElementById('contextInput').value.trim();
+    aiBox.textContent = "AI analyserer innhold og virksomhet...";
+
+    const prompt = `Du er en sikkerhetsekspert. Vurder følgende QR-kode:\nData: ${qrData}\nBrukerens forventede virksomhet: ${context || 'Ikke oppgitt'}\nVurder om dette ser ut som svindel, phishing eller typosquatting. Svar kort på norsk (2 setninger) med konklusjon: [TRYGG], [MISTENKELIG] eller [SVINDEL].`;
+
+    try {
+      const response = await fetch("https://api-inference.huggingface.co/models/mistralai/Mistral-7B-Instruct-v0.3", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ inputs: prompt, parameters: { max_new_tokens: 100, temperature: 0.2 } }),
+        signal: AbortSignal.timeout(4000)
+      });
+
+      if (response.ok) {
+        const result = await response.json();
+        if (Array.isArray(result) && result[0].generated_text) {
+          aiBox.textContent = result[0].generated_text.replace(prompt, "").trim();
+          return;
+        }
+      }
+    } catch (e) {
+      // Bruk lokal heuristisk reservemotor ved offline/timeout
+    }
+
+    // Lokal reservemotor
+    if (!context) {
+      aiBox.textContent = "Ingen virksomhet ble oppgitt. Verifiser at domenenavnet samsvarer nøyaktig med tjenesten du bruker.";
+    } else {
+      let isMatch = qrData.toLowerCase().includes(context.toLowerCase().replace(/[^a-z0-9]/g, ''));
+      if (isMatch) {
+        aiBox.textContent = `[TRYGG KONTEKST]: Adressen samsvarer med den oppgitte virksomheten (${context}).`;
+      } else {
+        aiBox.textContent = `[MISTENKELIG AVVIK]: Adressen ser IKKE ut til å tilhøre '${context}'. Vær svært påpasselig med phishing.`;
+      }
+    }
+  }
+
+  function onScanSuccess(decodedText) {
+    if (html5QrCode) {
+      html5QrCode.stop().then(() => {
+        analyze(decodedText);
+      });
+    }
+  }
+
+  function startScanner() {
+    document.getElementById('reportCard').style.display = 'none';
+    if (!html5QrCode) {
+      html5QrCode = new Html5Qrcode("reader");
+    }
+    
+    // Velger bakkamera automatisk på telefonen
+    html5QrCode.start(
+      { facingMode: "environment" }, 
+      { fps: 10, qrbox: { width: 220, height: 220 } },
+      onScanSuccess
+    ).catch(err => {
+      console.error("Kunne ikke starte kamera", err);
+    });
+  }
+
+  window.onload = startScanner;
+</script>
+
+</body>
+</html>
+
